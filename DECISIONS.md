@@ -49,3 +49,28 @@ executees et 12/12 tests reussis dont 6 tests de securite.
 
 Le workflow Semgrep utilise p/default, p/owasp-top-ten,
 une Quality Gate --error et un export SARIF.
+
+## C3 - Software Composition Analysis
+
+L'audit initial Trivy a identifie 28 vulnerabilites
+dans les dependances declarees et 35 en incluant
+les dependances transitives, dont 15 HIGH.
+
+J'ai utilise uv pour resoudre 29 packages compatibles
+et generer un requirements.txt avec versions epinglees.
+Le fichier requirements.in conserve les dependances directes.
+
+Les composants non directement utilises ont ete
+identifies lors de l'analyse de reachability, sans
+considerer leur absence d'import comme une preuve
+formelle de non-exploitabilite.
+
+Apres mise a jour : 0 vulnerabilite detectee,
+aucun conflit de dependances et 12/12 tests reussis.
+
+Aucune exception CVE active dans .trivyignore.
+La Quality Gate bloque les HIGH/CRITICAL corrigeables.
+Les rapports JSON et SARIF sont conserves.
+
+Le rapport initial est preserve dans
+triage/trivy_initial_report.json pour C6.

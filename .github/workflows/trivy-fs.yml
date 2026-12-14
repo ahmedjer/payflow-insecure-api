@@ -1,0 +1,89 @@
+name: Security - Trivy SCA
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  trivy-fs:
+    name: Software Composition Analysis
+    runs-on: ubuntu-latest
+
+    env:
+      TRIVY_IMAGE: aquasec/trivy:0.77.0
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Prepare scan directories
+        run: |
+          mkdir -p security-reports
+          mkdir -p "$RUNNER_TEMP/trivy-cache"
+
+      - name: Generate full JSON report
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo" \
+            -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+            -w /repo \
+            "$TRIVY_IMAGE" \
+            fs \
+            --scanners vuln \
+            --format json \
+            --output security-reports/trivy-fs.json \
+            --exit-code 0 \
+            .
+
+      - name: Generate SARIF report
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo" \
+            -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+            -w /repo \
+            "$TRIVY_IMAGE" \
+            fs \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --format sarif \
+            --output security-reports/trivy-fs.sarif \
+            --exit-code 0 \
+            .
+
+      - name: Trivy blocking Quality Gate
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo:ro" \
+            -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+            -w /repo \
+            "$TRIVY_IMAGE" \
+            fs \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            .
+
+      - name: Upload SARIF to GitHub
+        if: always() && hashFiles('security-reports/trivy-fs.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: security-reports/trivy-fs.sarif
+          category: trivy-fs
+
+      - name: Archive security reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-fs-reports
+          path: security-reports/
