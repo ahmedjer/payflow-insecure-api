@@ -29,3 +29,23 @@ Les workflows utilisent fetch-depth: 0. Le filtre
 --results=verified remplace --only-verified et le
 parametre --fail est gere automatiquement par l'action
 TruffleHog, evitant sa duplication.
+
+## C2 - Static Application Security Testing
+
+Semgrep a identifie 5 alertes correspondant a
+3 vulnerabilites reelles et 1 faux positif contextuel.
+
+J'ai corrige l'injection SQL par une requete parametree,
+supprime l'appel subprocess inutile et remplace
+yaml.Loader par yaml.safe_load avec gestion des erreurs.
+
+MD5 est conserve uniquement pour le cache HTTP ETag.
+Le contrat CDN impose exactement le hash MD5 attendu.
+L'exception nosemgrep cible uniquement la regle concernee,
+avec usedforsecurity=False.
+
+Resultats : 5 alertes avant, 0 apres, 323 regles
+executees et 12/12 tests reussis dont 6 tests de securite.
+
+Le workflow Semgrep utilise p/default, p/owasp-top-ten,
+une Quality Gate --error et un export SARIF.
