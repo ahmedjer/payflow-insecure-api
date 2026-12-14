@@ -1,38 +1,31 @@
-# 📑 Security Architecture Decisions & Triage Log (`payflow-insecure-api`)
+# PayFlow - Decisions de securite
 
-**Author(s):** *(Your Name(s))*  
-**Target Length:** 1 page maximum — concise, factual, and technical.
+## C1 - Secret Management et hygiene Git
 
----
+L'audit initial a identifie 3 detections Gitleaks
+dans le code actif, 5 dans l'historique Git et
+2 secrets non verifies par TruffleHog.
 
-## 1. Secret Management — Gitleaks, TruffleHog & Revocation
-* **Secrets purged via `git-filter-repo`:** *(list cleaned files/commits in `.env` and `app/config.py`)*
-* **TruffleHog active verification proof (temporary live secret + revocation):** *(document the temporary zero-privilege secret tested, verified detection, immediate revocation, return to `0 verified`, and why revocation always takes priority over history rewriting)*
-* **`.gitleaks.toml` allowlist rationale:** *(justify scoping the allowlist strictly to the test fixture in `tests/test_api.py`)*
+J'ai externalise JWT_SIGNING_KEY et STRIPE_WEBHOOK_SECRET
+avec os.getenv(), puis utilise git-filter-repo pour
+supprimer .env de l'historique et remplacer les anciennes
+valeurs sensibles.
 
----
+L'allowlist Gitleaks est limitee a la valeur factice
+TEST_WEBHOOK_SIGNATURE_KEY de tests/test_api.py, avec
+une condition AND combinant la regle, le chemin et
+la valeur exacte.
 
-## 2. SAST — False Positive Requalification (`app/main.py`)
-* **Endpoint & Semgrep Rule ID:** *(e.g. `GET /invoices/{invoice_id}/etag` — exact rule ID)*
-* **Source → Sink Analysis & Business Rationale:** *(explain why MD5 is non-cryptographic here, why the ETag contract must be preserved, and how `# nosemgrep` was documented)*
+Apres remediation : 0 detection Gitleaks, 0 detection
+TruffleHog et 6/6 tests pytest reussis.
 
----
+Le 14/12/2026, un PAT GitHub temporaire sans scope a
+ete teste dans un depot local isole. TruffleHog a
+confirme Verified=true (code 183). Apres revocation,
+le second scan a retourne 0 secret verifie (code 0).
+Aucun token n'a ete publie.
 
-## 3. SCA — Direct vs. Transitive Dependencies & Reachability
-* **Concrete example from this repository:** *(e.g. `fastapi` → `starlette`, `requests` → `urllib3`)*
-* **Reachability assessment methodology:** *(how to verify whether a vulnerable function is actually reachable at runtime)*
-
----
-
-## 4. Container Hardening — Before vs. After
-| Metric | Initial `Dockerfile` (Vulnerable) | Hardened `Dockerfile` (Multi-Stage / Non-Root) |
-| :--- | :---: | :---: |
-| **Image Size (MB)** | *(fill in)* | *(fill in)* |
-| **Runtime User (`UID`)** | `root (0)` | *(fill in)* |
-| **Shell / `curl` / `nc` Present** | Yes | *(fill in)* |
-| **Trivy `HIGH` / `CRITICAL` CVEs** | *(fill in)* | *(fill in)* |
-
----
-
-## 5. Automated Risk Triage — Real Trivy Export vs. Enriched Mock Dataset
-* **Raw Trivy output vs. P0–P4 Risk Matrix:** *(explain what metadata a raw SCA scanner lacks — asset exposure, CISA KEV status, code reachability — and why a CVSS 9.8/10.0 `UNREACHABLE` CVE drops to `P4` while an actively exploited CVE escalates to `P0`)*
+Les workflows utilisent fetch-depth: 0. Le filtre
+--results=verified remplace --only-verified et le
+parametre --fail est gere automatiquement par l'action
+TruffleHog, evitant sa duplication.
