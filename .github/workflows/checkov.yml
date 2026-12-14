@@ -1,0 +1,59 @@
+name: Security - Checkov IaC
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  checkov:
+    name: Infrastructure as Code Security
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Checkov
+        run: |
+          python -m pip install checkov==3.4.15
+
+      - name: Prepare reports directory
+        run: mkdir -p security-reports
+
+      - name: Checkov blocking Quality Gate
+        run: |
+          checkov \
+            -d infra/ \
+            --framework terraform kubernetes \
+            --output cli \
+            --output json \
+            --output sarif \
+            --output-file-path console,security-reports/checkov.json,security-reports/checkov.sarif
+
+      - name: Upload SARIF to GitHub
+        if: always() && hashFiles('security-reports/checkov.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: security-reports/checkov.sarif
+          category: checkov-iac
+
+      - name: Archive Checkov reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checkov-reports
+          path: security-reports/

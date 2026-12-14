@@ -3,25 +3,118 @@ kind: Deployment
 metadata:
   name: payflow-insecure-api
   namespace: production
+  annotations:
+    checkov.io/skip1: "CKV_K8S_15=Local lab image; registry unavailable. Use Always before production. Review 2027-01-15."
+    checkov.io/skip2: "CKV_K8S_43=Local C4 hardened image; registry digest unavailable. Pin verified digest before production. Review 2027-01-15."
   labels:
     app: payflow-insecure-api
 spec:
   replicas: 2
+
   selector:
     matchLabels:
       app: payflow-insecure-api
+
   template:
     metadata:
       labels:
         app: payflow-insecure-api
+
     spec:
+      automountServiceAccountToken: false
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+
+        seccompProfile:
+          type: RuntimeDefault
+
       containers:
         - name: payflow-insecure-api
-          image: ghcr.io/payflow/payflow-insecure-api:latest
+          image: payflow-api:hardened
+          imagePullPolicy: IfNotPresent
+
           ports:
-            - containerPort: 8000
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+
           securityContext:
-            privileged: true
-            runAsUser: 0
-            allowPrivilegeEscalation: true
-            readOnlyRootFilesystem: false
+            privileged: false
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+
+            capabilities:
+              drop:
+                - ALL
+
+            seccompProfile:
+              type: RuntimeDefault
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          volumeMounts:
+            - name: temporary-storage
+              mountPath: /tmp
+
+      volumes:
+        - name: temporary-storage
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: payflow-restricted-network
+  namespace: production
+spec:
+  podSelector:
+    matchLabels:
+      app: payflow-insecure-api
+
+  policyTypes:
+    - Ingress
+    - Egress
+
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: payflow-gateway
+      ports:
+        - protocol: TCP
+          port: 8000
+
+  egress: []
