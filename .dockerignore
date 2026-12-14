@@ -1,0 +1,41 @@
+# Git history
+.git
+.gitignore
+.github
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Python environments and caches
+.venv
+venv
+__pycache__
+**/__pycache__
+*.py[cod]
+.pytest_cache
+
+# Development and infrastructure
+tests
+infra
+triage
+DECISIONS.md
+README.md
+LICENSE
+
+# Security reports
+security-reports
+*.sarif
+*.log
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Development dependencies
+requirements.in
+requirements.txt
+requirements-runtime.in

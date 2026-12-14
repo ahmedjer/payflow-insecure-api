@@ -74,3 +74,33 @@ Les rapports JSON et SARIF sont conserves.
 
 Le rapport initial est preserve dans
 triage/trivy_initial_report.json pour C6.
+
+## C4 - Container Security
+
+J'ai remplace le Dockerfile single-stage par une
+architecture multi-stage Python 3.12 slim.
+
+Les dependances runtime ont ete reduites de 29 a
+15 packages. Le conteneur utilise UID/GID 10001,
+sans outils de debug ni pip. Le .dockerignore exclut
+l'historique Git, les secrets, les tests et les rapports.
+
+Les permissions du code permettent la lecture mais
+interdisent sa modification par l'utilisateur applicatif.
+Six packages Debian ont ete mis a jour.
+
+Resultats :
+- Taille : 1801,38 Mo vers 245 Mo (-86,40 %).
+- Detections Trivy : 4545 vers 192 (-95,78 %).
+- HIGH/CRITICAL corrigeables : 183 vers 0.
+- Tests fonctionnels du conteneur : 5/5.
+
+Le runtime est valide en read-only, avec tmpfs,
+cap-drop ALL, no-new-privileges et seccomp actif.
+
+Les 47 detections HIGH sans correctif restent
+des risques residuels a surveiller.
+
+Le workflow Trivy Image construit et teste l'image,
+exporte les rapports JSON/SARIF et applique une
+Quality Gate bloquante.
