@@ -1,0 +1,147 @@
+name: Security - Trivy Container Image
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  trivy-image:
+    name: Container Security
+    runs-on: ubuntu-latest
+
+    env:
+      TRIVY_IMAGE: aquasec/trivy:0.77.0
+      APP_IMAGE: payflow-api:ci
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build hardened Docker image
+        run: |
+          docker build --pull \
+            --tag "$APP_IMAGE" .
+
+      - name: Validate non-root image
+        run: |
+          docker run --rm \
+            --entrypoint python \
+            "$APP_IMAGE" \
+            -c '
+          import os
+          import shutil
+          assert os.getuid() == 10001
+          assert os.getgid() == 10001
+          for tool in ["curl", "wget", "nc", "vim", "gcc", "git", "pip"]:
+              assert shutil.which(tool) is None, tool
+          assert os.access("/app/app/main.py", os.R_OK)
+          assert not os.access("/app/app/main.py", os.W_OK)
+          assert not os.path.exists("/app/.git")
+          print("Container security controls validated")
+          '
+
+      - name: Runtime functional smoke test
+        run: |
+          docker run -d \
+            --name payflow-ci \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --memory=256m \
+            --cpus=1 \
+            --pids-limit=100 \
+            -p 127.0.0.1:18000:8000 \
+            "$APP_IMAGE"
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18000/health; then
+              echo "Application ready"
+              exit 0
+            fi
+            sleep 1
+          done
+
+          docker logs payflow-ci
+          exit 1
+
+      - name: Cleanup test container
+        if: always()
+        run: docker rm -f payflow-ci 2>/dev/null || true
+
+      - name: Prepare scan directories
+        run: |
+          mkdir -p security-reports
+          mkdir -p "$RUNNER_TEMP/trivy-cache"
+
+      - name: Export image archive
+        run: |
+          docker save "$APP_IMAGE" \
+            -o "$RUNNER_TEMP/payflow-image.tar"
+
+      - name: Generate full JSON report
+        run: |
+          docker run --rm \
+            -v "$RUNNER_TEMP:/scan:ro" \
+            -v "$GITHUB_WORKSPACE/security-reports:/reports" \
+            -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+            "$TRIVY_IMAGE" image \
+            --input /scan/payflow-image.tar \
+            --scanners vuln \
+            --format json \
+            --output /reports/trivy-image.json \
+            --exit-code 0
+
+      - name: Generate SARIF report
+        run: |
+          docker run --rm \
+            -v "$RUNNER_TEMP:/scan:ro" \
+            -v "$GITHUB_WORKSPACE/security-reports:/reports" \
+            -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+            "$TRIVY_IMAGE" image \
+            --input /scan/payflow-image.tar \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --format sarif \
+            --output /reports/trivy-image.sarif \
+            --exit-code 0
+
+      - name: Trivy blocking Quality Gate
+        run: |
+          docker run --rm \
+            -v "$RUNNER_TEMP:/scan:ro" \
+            -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+            "$TRIVY_IMAGE" image \
+            --input /scan/payflow-image.tar \
+            --scanners vuln \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1
+
+      - name: Upload SARIF to GitHub
+        if: always() && hashFiles('security-reports/trivy-image.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: security-reports/trivy-image.sarif
+          category: trivy-container-image
+
+      - name: Archive security reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-image-reports
+          path: security-reports/
+
+      - name: Cleanup image archive
+        if: always()
+        run: rm -f "$RUNNER_TEMP/payflow-image.tar"
