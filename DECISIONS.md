@@ -104,3 +104,35 @@ des risques residuels a surveiller.
 Le workflow Trivy Image construit et teste l'image,
 exporte les rapports JSON/SARIF et applique une
 Quality Gate bloquante.
+
+## C5 - Infrastructure as Code Security
+
+J'ai securise les configurations Terraform et Kubernetes
+avec Checkov 3.4.15.
+
+GCP : buckets prives, versioning, IAM restrictif,
+VPC dedie, Cloud SQL sans IP publique, PostgreSQL 18,
+TLS obligatoire, sauvegardes et journalisation.
+
+Kubernetes : non-root, read-only, drop ALL, seccomp,
+probes, limites CPU/RAM et NetworkPolicy restrictive.
+
+Resultats :
+- Initial : 94 PASS, 42 FAIL.
+- Final : 142 PASS, 0 FAIL, 3 SKIP.
+- Aucune erreur de parsing.
+
+Exceptions temporaires :
+- CKV_K8S_15 : image locale sans registre.
+- CKV_K8S_43 : digest de registre indisponible.
+- CKV_GCP_62 : bucket de logs couvert par la
+  configuration Cloud Audit Logs.
+
+Revue des exceptions : 15/01/2027.
+Ces configurations restent non deployees.
+
+Le test negatif CKV_K8S_16 confirme le blocage
+d'un conteneur privilegie avec un code retour 1.
+
+Le workflow Checkov applique une Quality Gate
+bloquante et exporte les rapports JSON et SARIF.
