@@ -1,0 +1,12 @@
+# PayFlow - Vulnerability exception policy
+#
+# No active vulnerability exceptions.
+#
+# Any future exception must include:
+# - CVE identifier
+# - Technical justification and reachability analysis
+# - Risk owner
+# - Expiration date
+#
+# Exceptions must be reviewed before expiration.
+# Never ignore a vulnerability solely to pass CI.
